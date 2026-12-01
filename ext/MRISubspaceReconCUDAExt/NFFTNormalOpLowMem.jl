@@ -219,35 +219,42 @@ function _compute_lowmem_mask_gpu(img_shape, img_shape_os, trj::AnyCuArray{T,3};
     @assert all(kmask_indcs_os .> 0)
     @assert all(kmask_indcs_os .<= prod(img_shape_os))
 
-    ci_os_all = CartesianIndices(img_shape_os)
-    li_1x_all = LinearIndices(img_shape)
+    cidx_os = CartesianIndices(img_shape_os)
+    lidx_img = LinearIndices(img_shape)
 
-    kmask_1x_set = Set{Int}()
-    for ki in kmask_indcs_os
-        ci = ci_os_all[ki]
-        ci_1x = CartesianIndex(ntuple(d -> (ci[d] - 1) >> 1 + 1, D))
-        push!(kmask_1x_set, li_1x_all[ci_1x])
+    # Downsample the oversampled mask to the 1x grid
+    mask_indcs_1x = Set{Int}()
+    for mask_idx_os in kmask_indcs_os
+        coords_os = cidx_os[mask_idx_os]
+        coords_1x = CartesianIndex(ntuple(d -> cld(coords_os[d], 2), D))
+        push!(mask_indcs_1x, lidx_img[coords_1x])
     end
-    kmask_indcs_1x = sort!(collect(kmask_1x_set))
+    kmask_indcs_1x = sort!(collect(mask_indcs_1x))
 
+    map_1x = Vector{Int}(undef, length(kmask_indcs_os))
+    map_shift = Vector{Int}(undef, length(kmask_indcs_os))
+
+    # Build a helper lookup table from 1x mask index to its position in the 1x mask
     pos_lookup = Dict{Int,Int}()
     for (i, ki) in enumerate(kmask_indcs_1x)
         pos_lookup[ki] = i
     end
 
-    n_os = length(kmask_indcs_os)
-    map_1x = Vector{Int}(undef, n_os)
-    map_shift = Vector{Int}(undef, n_os)
+    for (os_mask_position, os_linear_index) in enumerate(kmask_indcs_os) # multi-threading results in slowdown
+        os_coords = cidx_os[os_linear_index]
 
-    for (ios, ki_os) in enumerate(kmask_indcs_os)
-        ci = ci_os_all[ki_os]
-        shift_bits = 0
+        # Convert each coordinate's parity (even/odd) into a phase-ramp index
+        phase_ramp_index = 1
         for d in 1:D
-            shift_bits |= ((ci[d] - 1) & 1) << (d - 1)
+            parity = mod(os_coords[d] - 1, 2)
+            phase_ramp_index += parity * 2^(d - 1)
         end
-        ci_1x = CartesianIndex(ntuple(d -> (ci[d] - 1) >> 1 + 1, D))
-        map_1x[ios] = pos_lookup[li_1x_all[ci_1x]]
-        map_shift[ios] = shift_bits + 1
+
+        image_coords = CartesianIndex(ntuple(d -> cld(os_coords[d], 2), D))
+        image_linear_index = lidx_img[image_coords]
+
+        map_1x[os_mask_position] = pos_lookup[image_linear_index]
+        map_shift[os_mask_position] = phase_ramp_index
     end
 
     return kmask_indcs_os, kmask_indcs_1x, map_1x, map_shift
