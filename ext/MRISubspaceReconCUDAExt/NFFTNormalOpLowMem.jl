@@ -3,7 +3,7 @@
 # Kernel stored as (Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D) — packed upper triangular
 #############################################################################
 
-function MRISubspaceRecon.NFFTNormalOpLowmem(
+function MRISubspaceRecon.NFFTNormalOpLowMem(
     img_shape,
     Λ_decomp::CuArray{Tc,3},
     kmask_indcs::CuArray;
@@ -39,7 +39,7 @@ function MRISubspaceRecon.NFFTNormalOpLowmem(
     threads = (threads_x, threads_y)
     blocks = cld.((length(kmask_indcs), Ncoeff), threads)
 
-    A = MRISubspaceRecon._NFFTNormalOpLowmem(img_shape, Ncoeff, fftplan, ifftplan,
+    A = MRISubspaceRecon._NFFTNormalOpLowMem(img_shape, Ncoeff, fftplan, ifftplan,
         Λ_decomp, kmask_indcs, kL1, kL2, cmaps, phases, ind_lookup, threads, blocks)
 
     return LinearOperator(
@@ -281,7 +281,7 @@ end
 # mul! for GPU low-memory operator
 #############################################################################
 
-function LinearAlgebra.mul!(x::CuArray, S::MRISubspaceRecon._NFFTNormalOpLowmem, b, α, β)
+function LinearAlgebra.mul!(x::CuArray, S::MRISubspaceRecon._NFFTNormalOpLowMem, b, α, β)
     b = reshape(b, S.shape..., S.Ncoeff)
     if β == 0
         x .= 0

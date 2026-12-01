@@ -10,7 +10,7 @@
 #############################################################################
 
 """
-    NFFTNormalOpLowmem(img_shape, Λ_decomp, kmask_indcs; cmaps, num_fft_threads)
+    NFFTNormalOpLowMem(img_shape, Λ_decomp, kmask_indcs; cmaps, num_fft_threads)
 
 Low-memory Toeplitz normal operator. Buffers `kL1`, `kL2` are allocated on the
 non-oversampled grid (2^D times smaller than the standard operator).
@@ -18,7 +18,7 @@ non-oversampled grid (2^D times smaller than the standard operator).
 The decomposed kernel `Λ_decomp` has shape `(Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D)`
 using packed upper-triangular storage.
 """
-function NFFTNormalOpLowmem(
+function NFFTNormalOpLowMem(
     img_shape,
     Λ_decomp::AbstractArray{Tc,3},
     kmask_indcs::Vector{<:Integer};
@@ -47,7 +47,7 @@ function NFFTNormalOpLowmem(
 
     ind_lookup = [j<=k ? j+k*(k-1)÷2 : k+j*(j-1)÷2 for j ∈ 1:Ncoeff, k ∈ 1:Ncoeff]
 
-    A = _NFFTNormalOpLowmem(img_shape, Ncoeff, fftplan, ifftplan, Λ_decomp, kmask_indcs, kL1, kL2, cmaps, phases, ind_lookup, nothing, nothing)
+    A = _NFFTNormalOpLowMem(img_shape, Ncoeff, fftplan, ifftplan, Λ_decomp, kmask_indcs, kL1, kL2, cmaps, phases, ind_lookup, nothing, nothing)
 
     return LinearOperator(
         Complex{T},
@@ -63,7 +63,7 @@ end
 #############################################################################
 # Internal struct
 #############################################################################
-struct _NFFTNormalOpLowmem{S,E,F,G,H,I,J,K,P,L,M,N}
+struct _NFFTNormalOpLowMem{S,E,F,G,H,I,J,K,P,L,M,N}
     shape::S
     Ncoeff::Int
     fftplan::E
@@ -279,7 +279,7 @@ end
 # mul! implementation (CPU)
 #############################################################################
 
-function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowmem, b, α, β) where {T}
+function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α, β) where {T}
     idx = CartesianIndices(S.shape)
     D = length(S.shape)
     Nshift = 2^D

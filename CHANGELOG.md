@@ -13,7 +13,7 @@ otherwise).
 
 - **Low-memory Toeplitz normal operator, `lowmem=true`.** `NFFTNormalOp` gained
   a `lowmem` keyword that selects a decomposed form of the Toeplitz kernel
-  (`NFFTNormalOpLowmem`, `calculate_kernel_lowmem`), available on both CPU and
+  (`NFFTNormalOpLowMem`, `calculate_kernel_lowmem`), available on both CPU and
   GPU. The `kL1`/`kL2` work buffers are allocated on the **non-oversampled**
   grid and the kernel is stored as
   `(Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D)` — packed upper triangular, indexed by

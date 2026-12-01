@@ -10,7 +10,7 @@ function MRISubspaceRecon.NFFTNormalOp(
 
     if lowmem
         Λ_d, kmask_d = MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj, U; sample_mask, verbose)
-        return MRISubspaceRecon.NFFTNormalOpLowmem(img_shape, Λ_d, kmask_d; cmaps)
+        return MRISubspaceRecon.NFFTNormalOpLowMem(img_shape, Λ_d, kmask_d; cmaps)
     else
         Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
         return MRISubspaceRecon.NFFTNormalOp(img_shape, Λ, kmask_indcs; cmaps=cmaps)
