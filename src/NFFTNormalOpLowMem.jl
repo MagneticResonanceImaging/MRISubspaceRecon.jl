@@ -83,44 +83,54 @@ end
 # Direct kernel computation into decomposed packed shape
 #############################################################################
 
-# Compute the 1x kmask and the mapping from 2x mask to (1x position, shift)
+# Compute the kmask, and the mapping from 2x oversampled kmask to (1x position, shift),
+# where 1x denotes the non-oversampled image grid, and shift denotes the phase ramp 0, 1, ..., 2^D-1
 function _compute_lowmem_mask(img_shape, img_shape_os, trj; sample_mask)
     D = length(img_shape)
     kmask_indcs_os = calculate_kmask_indcs(img_shape_os, trj; sample_mask)
     @assert all(kmask_indcs_os .> 0)
     @assert all(kmask_indcs_os .<= prod(img_shape_os))
 
-    ci_os_all = CartesianIndices(img_shape_os)
-    li_1x_all = LinearIndices(img_shape)
+    cidx_os = CartesianIndices(img_shape_os)
+    lidx_img = LinearIndices(img_shape)
 
-    # Find 1x positions
-    kmask_1x_set = Set{Int}()
-    for ki in kmask_indcs_os
-        ci = ci_os_all[ki]
-        ci_1x = CartesianIndex(ntuple(d -> (ci[d] - 1) >> 1 + 1, D))
-        push!(kmask_1x_set, li_1x_all[ci_1x])
+    # Downsample the oversampled mask to the 1x grid
+    mask_indcs_1x = Set{Int}()
+    for mask_idx_os in kmask_indcs_os
+        coords_os = cidx_os[mask_idx_os]
+
+        # Determine the 1x grid coordinates by integer division of oversampled coordinates by 2
+        coords_1x = CartesianIndex(ntuple(d -> cld(coords_os[d], 2), D))
+        push!(mask_indcs_1x, lidx_img[coords_1x])
     end
-    kmask_indcs_1x = sort!(collect(kmask_1x_set))
+    kmask_indcs_1x = sort!(collect(mask_indcs_1x))
 
+    # Pre-allocate the output arrays
+    map_1x = Vector{Int}(undef, length(kmask_indcs_os)) # position in kmask_indcs_1x for each oversampled mask index
+    map_shift = Vector{Int}(undef, length(kmask_indcs_os)) # phase-ramp index for each oversampled mask index
+    
+    # Build a helper lookup table from 1x mask index to its position in the 1x mask
     pos_lookup = Dict{Int,Int}()
     for (i, ki) in enumerate(kmask_indcs_1x)
         pos_lookup[ki] = i
     end
 
-    # Build per-os-entry mapping: (1x_index_in_mask, shift_index)
-    n_os = length(kmask_indcs_os)
-    map_1x = Vector{Int}(undef, n_os)
-    map_shift = Vector{Int}(undef, n_os)
+    for (os_mask_position, os_linear_index) in enumerate(kmask_indcs_os) # multi-threading results in slowdown
+        os_coords = cidx_os[os_linear_index]
 
-    for (ios, ki_os) in enumerate(kmask_indcs_os)
-        ci = ci_os_all[ki_os]
-        shift_bits = 0
+        # Convert each coordinate's parity (even/odd) into a phase-ramp index
+        phase_ramp_index = 1
         for d in 1:D
-            shift_bits |= ((ci[d] - 1) & 1) << (d - 1)
+            parity = mod(os_coords[d] - 1, 2)
+            phase_ramp_index += parity * 2^(d - 1)
         end
-        ci_1x = CartesianIndex(ntuple(d -> (ci[d] - 1) >> 1 + 1, D))
-        map_1x[ios] = pos_lookup[li_1x_all[ci_1x]]
-        map_shift[ios] = shift_bits + 1
+
+        # Determine the corresponding 1x grid coordinates and linear index
+        image_coords = CartesianIndex(ntuple(d -> cld(os_coords[d], 2), D))
+        image_linear_index = lidx_img[image_coords]
+
+        map_1x[os_mask_position] = pos_lookup[image_linear_index] # mapping from oversampled mask index to 1x mask position
+        map_shift[os_mask_position] = phase_ramp_index # mapping from oversampled mask index to phase ramp
     end
 
     return kmask_indcs_os, kmask_indcs_1x, map_1x, map_shift
@@ -130,7 +140,7 @@ end
 function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::AbstractArray{Tc}; sample_mask=trues(size(trj)[2:end]), verbose=false) where {T, Tc <: Complex{T}}
     img_shape_os = 2 .* img_shape
     D = length(img_shape)
-    Nshift = 2^D
+    Nshift = 2^D # number of shifts for 2^D oversampling
 
     kmask_indcs_os, kmask_indcs_1x, map_1x, map_shift = _compute_lowmem_mask(img_shape, img_shape_os, trj; sample_mask)
 
@@ -177,8 +187,8 @@ end
 # Real basis U → real kernel (packed upper triangular, half memory)
 function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::AbstractArray{T}; sample_mask=trues(size(trj)[2:end]), verbose=false) where {T <: Real}
     img_shape_os = 2 .* img_shape
-    D = length(img_shape)
-    Nshift = 2^D
+    Ndims = length(img_shape)
+    Nshift = 2^Ndims
 
     kmask_indcs_os, kmask_indcs_1x, map_1x, map_shift = _compute_lowmem_mask(img_shape, img_shape_os, trj; sample_mask)
 
@@ -239,22 +249,27 @@ The factor `1/√(2^D)` per phase application (forward and adjoint) gives
 the `1/2^D` normalization from summing over all 2^D shifts.
 """
 function _compute_linphases(img_shape, ::Type{T}) where {T}
-    D = length(img_shape)
-    Nshift = 2^D
-    Tr = real(T)
-    phases = Array{Complex{Tr}}(undef, img_shape..., Nshift)
-    scale = one(Tr) / sqrt(Tr(Nshift))
+    Ndims = length(img_shape)
+    Nshifts = 2^Ndims
+    real_type = real(T)
+    
+    phases = Array{Complex{real_type}}(undef, img_shape..., Nshifts)
+    scale = one(real_type) / sqrt(real_type(Nshifts))
+    image_indices = CartesianIndices(img_shape)
 
-    for s in 1:Nshift
-        bits = s - 1
-        for I in CartesianIndices(img_shape)
-            θ = zero(Tr)
-            for d in 1:D
-                if (bits >> (d - 1)) & 1 == 1
-                    θ += Tr(I[d] - 1) / Tr(img_shape[d])
+    # Per dimension, 1 means no shift and 2 means apply the phase ramp
+    # This order matches the phase-ramp indices created by _compute_lowmem_mask
+    shift_patterns = CartesianIndices(ntuple(_ -> 2, Ndims))
+
+    for (shift_index, shift_pattern) in enumerate(shift_patterns)
+        for image_coords in image_indices
+            phase_angle = zero(real_type)
+            for d in 1:Ndims
+                if shift_pattern[d] == 2
+                    phase_angle += real_type(image_coords[d] - 1) / real_type(img_shape[d])
                 end
             end
-            phases[I, s] = scale * cispi(Tr(-1) * θ)
+            phases[image_coords, shift_index] = scale * cispi(-phase_angle) # more numerically stable than scale * exp(-im * π * phase_angle)
         end
     end
     return phases
