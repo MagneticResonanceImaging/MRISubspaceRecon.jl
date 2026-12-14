@@ -9,12 +9,11 @@ function MRISubspaceRecon.NFFTNormalOp(
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}
 
     if lowmem
-        Λ_d, kmask_d = MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj, U; sample_mask, verbose)
-        return MRISubspaceRecon.NFFTNormalOpLowMem(img_shape, Λ_d, kmask_d; cmaps)
+        Λ, kmask_indcs = MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj, U; sample_mask, verbose)
     else
         Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
-        return MRISubspaceRecon.NFFTNormalOp(img_shape, Λ, kmask_indcs; cmaps=cmaps)
     end
+    return MRISubspaceRecon.NFFTNormalOp(img_shape, Λ, kmask_indcs; cmaps)
 end
 
 # Wrapper for 4D data arrays
@@ -26,7 +25,7 @@ end
 
 function MRISubspaceRecon.NFFTNormalOp(
     img_shape,
-    Λ::CuArray{Tc},
+    Λ::CuArray{Tc,2},
     kmask_indcs;
     cmaps=(1,)
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}

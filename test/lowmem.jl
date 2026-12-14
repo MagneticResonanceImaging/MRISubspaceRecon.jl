@@ -62,6 +62,17 @@ U, _, _ = svd(U)
 A_std    = NFFTNormalOp(img_shape, trj, U; cmaps)
 A_lowmem = NFFTNormalOp(img_shape, trj, U; cmaps, lowmem=true)
 
+# A standard kernel with Ncoeff == 2^D and the same number of masked
+# positions must not be mistaken for a packed low-memory kernel.
+Λ_ambiguous = zeros(Complex{T}, 2^length(img_shape), 2^length(img_shape), 2^length(img_shape))
+A_ambiguous = NFFTNormalOp(img_shape, Λ_ambiguous, collect(1:2^length(img_shape)))
+@test size(A_ambiguous) == (prod(img_shape) * 2^length(img_shape), prod(img_shape) * 2^length(img_shape))
+
+# The packed triangular size is also valid for a single coefficient.
+Λ_single = zeros(Complex{T}, 1, 1, 2^length(img_shape))
+A_single = NFFTNormalOp(img_shape, Λ_single, [1])
+@test size(A_single) == (prod(img_shape), prod(img_shape))
+
 # random input vector
 b_test = randn(Complex{T}, prod(img_shape) * Nc)
 

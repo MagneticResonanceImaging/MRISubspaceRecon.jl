@@ -1,20 +1,23 @@
 ## ##########################################################################
-# NFFTNormalOpLowMem - GPU implementation of decomposed Toeplitz trick
+# GPU implementation of decomposed Toeplitz trick
 # Kernel stored as (Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D) — packed upper triangular
 #############################################################################
 
-function MRISubspaceRecon.NFFTNormalOpLowMem(
+function MRISubspaceRecon.NFFTNormalOp(
     img_shape,
     Λ_decomp::CuArray{Tc,3},
-    kmask_indcs::CuArray;
+    kmask_indcs::CuArray{<:Integer,1};
     cmaps=(1,)
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}
 
     D = length(img_shape)
     Nshift = 2^D
     Ncoeff = (isqrt(8 * size(Λ_decomp, 1) + 1) - 1) ÷ 2
+    @assert Ncoeff * (Ncoeff + 1) ÷ 2 == size(Λ_decomp, 1)
     @assert size(Λ_decomp, 3) == Nshift
     @assert length(kmask_indcs) == size(Λ_decomp, 2)
+    @assert all(kmask_indcs .> 0)
+    @assert all(kmask_indcs .<= prod(img_shape))
 
     # Buffers on NON-oversampled grid
     kL1 = CuArray{Complex{T}}(undef, img_shape..., Ncoeff)

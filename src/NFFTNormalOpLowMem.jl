@@ -1,5 +1,5 @@
 ## ##########################################################################
-# NFFTNormalOpLowMem - Decomposed Toeplitz trick for reduced memory usage
+# Decomposed Toeplitz trick for reduced memory usage
 #
 # Memory layout: Λ_decomp has shape (Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D)
 #   - First axis: packed upper-triangular storage (same as standard operator)
@@ -8,57 +8,6 @@
 #
 # The kernel is real when U is real, complex when U is complex.
 #############################################################################
-
-"""
-    NFFTNormalOpLowMem(img_shape, Λ_decomp, kmask_indcs; cmaps, num_fft_threads)
-
-Low-memory Toeplitz normal operator. Buffers `kL1`, `kL2` are allocated on the
-non-oversampled grid (2^D times smaller than the standard operator).
-
-The decomposed kernel `Λ_decomp` has shape `(Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D)`
-using packed upper-triangular storage.
-"""
-function NFFTNormalOpLowMem(
-    img_shape,
-    Λ_decomp::AbstractArray{Tc,3},
-    kmask_indcs::Vector{<:Integer};
-    cmaps=(1,),
-    num_fft_threads=1
-    ) where {T, Tc <: Union{T, Complex{T}}}
-
-    D = length(img_shape)
-    Nshift = 2^D
-    @assert size(Λ_decomp, 3) == Nshift
-    @assert length(kmask_indcs) == size(Λ_decomp, 2)
-    @assert all(kmask_indcs .> 0)
-    @assert all(kmask_indcs .<= prod(img_shape))
-
-    # Derive Ncoeff from packed size
-    Ncoeff = (isqrt(8 * size(Λ_decomp, 1) + 1) - 1) ÷ 2
-
-    kL1 = Array{Complex{T}}(undef, img_shape..., Ncoeff)
-    kL2 = similar(kL1)
-
-    ktmp = @view kL1[CartesianIndices(img_shape), 1]
-    fftplan  = plan_fft!(ktmp; flags=FFTW.MEASURE, num_threads=num_fft_threads)
-    ifftplan = plan_ifft!(ktmp; flags=FFTW.MEASURE, num_threads=num_fft_threads)
-
-    phases = _compute_linphases(img_shape, T)
-
-    ind_lookup = [j<=k ? j+k*(k-1)÷2 : k+j*(j-1)÷2 for j ∈ 1:Ncoeff, k ∈ 1:Ncoeff]
-
-    A = _NFFTNormalOpLowMem(img_shape, Ncoeff, fftplan, ifftplan, Λ_decomp, kmask_indcs, kL1, kL2, cmaps, phases, ind_lookup, nothing, nothing)
-
-    return LinearOperator(
-        Complex{T},
-        prod(img_shape) * Ncoeff,
-        prod(img_shape) * Ncoeff,
-        true, true,
-        (res, x, α, β) -> mul!(res, A, x, α, β),
-        nothing,
-        (res, x, α, β) -> mul!(res, A, x, α, β),
-    )
-end
 
 #############################################################################
 # Internal struct
