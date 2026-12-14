@@ -334,7 +334,7 @@ function kernel_mul_lowmem!(kL2_rs, Λ_decomp::CuDeviceArray{Tc,3}, kL1_rs, kmas
         ind = kmask_indcs[ik]
         acc = zero(eltype(kL2_rs))
 
-        @inbounds for ic2 in 1:size(ind_lookup, 2)
+        @inbounds for ic2 in axes(ind_lookup, 2)
             if ic1 <= ic2
                 ip = ind_lookup[ic1, ic2]
                 acc += Λ_decomp[ip, ik, s] * kL1_rs[ind, ic2]
@@ -358,7 +358,7 @@ function kernel_mul_lowmem!(kL2_rs, Λ_decomp::CuDeviceArray{T,3}, kL1_rs, kmask
         ind = kmask_indcs[ik]
         acc = zero(eltype(kL2_rs))
 
-        @inbounds for ic2 in 1:size(ind_lookup, 2)
+        @inbounds for ic2 in axes(ind_lookup, 2)
             ip = ind_lookup[ic1, ic2]
             acc += Λ_decomp[ip, ik, s] * kL1_rs[ind, ic2]
         end

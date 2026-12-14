@@ -18,6 +18,7 @@ When the basis functions `U` are real-valued, a real-only NUFFT is used to compu
 - `sample_mask::AbstractArray{Bool} = trues(size(trj)[2:end])`: Mask indicating which acquired k-space samples are included in the reconstruction
 - `verbose::Boolean`=`false`: Verbose level
 - `num_fft_threads::Int`=`round(Int, Threads.nthreads()/size(U, 2))` or `round(Int, Threads.nthreads()/size(Λ, 1))`: Number of threads for FFT
+- `lowmem::Bool`=`false`: Reduce `kL1` and `kL2` buffers by a factor of `2^Ndim` (saving about 1.3 GiB per coefficient for a 256×256×192 `ComplexF32` image); `mul!` is 11% slower on CPU and 44% slower on GPU in benchmarks.
 - `Λ`: Toeplitz kernel basis resulting from internal `calculate_kernel_noncartesian` method. Using a real basis `U` reduces its size by a factor of 2.
 
 # References

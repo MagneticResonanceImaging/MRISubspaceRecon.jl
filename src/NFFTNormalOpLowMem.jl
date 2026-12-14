@@ -299,14 +299,9 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
             for s in 1:Nshift
                 phase_s = @view S.phases[idx, s]
 
-                # 1) Multiply by phase and coil map
                 Threads.@threads for i in 1:S.Ncoeff
-                    @views S.kL1[idx, i] .= phase_s .* cmap .* b[idx, i]
-                end
-
-                # 2) FFT on non-oversampled grid
-                Threads.@threads for i in 1:S.Ncoeff
-                    @views S.fftplan * S.kL1[idx, i]
+                    @views S.kL1[idx, i] .= phase_s .* cmap .* b[idx, i] # 1) Multiply by phase and coil map
+                    @views S.fftplan * S.kL1[idx, i] # 2) FFT on non-oversampled grid
                 end
 
                 # 3) Apply packed kernel at masked positions
@@ -315,6 +310,7 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
                 Threads.@threads for i in eachindex(kL2_rs)
                     kL2_rs[i] = 0
                 end
+
                 @tasks for ik in axes(S.Λ_decomp, 2)
                     kind = S.kmask_indcs[ik]
                     @inbounds for ic1 in 1:S.Ncoeff
@@ -330,15 +326,10 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
                         kL2_rs[kind, ic1] = acc
                     end
                 end
-
-                # 4) IFFT on non-oversampled grid
+                
                 Threads.@threads for i in 1:S.Ncoeff
-                    @views S.ifftplan * S.kL2[idx, i]
-                end
-
-                # 5) Accumulate with conjugate phase and coil map
-                Threads.@threads for i in 1:S.Ncoeff
-                    @views xr[idx, i] .+= α .* conj.(cmap) .* conj.(phase_s) .* S.kL2[idx, i]
+                    @views S.ifftplan * S.kL2[idx, i] # 4) IFFT on non-oversampled grid
+                    @views xr[idx, i] .+= α .* conj.(cmap) .* conj.(phase_s) .* S.kL2[idx, i] # 5) Accumulate with conjugate phase and coil map
                 end
             end
         end
