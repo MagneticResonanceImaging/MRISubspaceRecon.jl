@@ -7,20 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 (pre-1.0: the minor version is bumped for breaking changes, the patch version
 otherwise).
 
-## [Unreleased]
-
 ### Added
 
 - **Low-memory Toeplitz normal operator, `lowmem=true`.** `NFFTNormalOp` gained
-  a `lowmem` keyword that selects a decomposed form of the Toeplitz kernel
-  (`NFFTNormalOpLowMem`, `calculate_kernel_lowmem`), available on both CPU and
-  GPU. The `kL1`/`kL2` work buffers are allocated on the **non-oversampled**
-  grid and the kernel is stored as
+  a `lowmem` keyword that selects a decomposed form of the Toeplitz kernel,
+  available on both CPU and GPU. The `kL1`/`kL2` work buffers are
+  allocated on the **non-oversampled** grid and the kernel is stored as
   `(Ncoeff*(Ncoeff+1)÷2, n_kmask_1x, 2^D)` — packed upper triangular, indexed by
   the 1× k-space mask and the `2^D` even/odd sub-grid shifts. The `2^D`
   oversampling factor is recovered by looping over the shifts with
   precomputed linear phase ramps instead of materialising the oversampled
   buffers.
+
+- Precalculated standard and low-memory kernels are both accepted by
+  `NFFTNormalOp(img_shape, Λ, kmask_indcs)`. The low-memory layout is inferred
+  from the kernel shape, so callers no longer need to select a separate
+  `NFFTNormalOpLowMem` constructor. On CPU, inference uses the packed
+  coefficient axis, mask length, and `2^D` shift axis; on GPU, standard and
+  low-memory kernels use 2D and 3D arrays respectively.
 
 - `test/lowmem.jl` and `test/lowmem_gpu.jl` cross-validate the low-memory
   operator against the standard one (operator application and 20-iteration CG),
@@ -61,8 +65,6 @@ otherwise).
 - The CPU real-basis `calculate_kernel_lowmem` accepted an unconstrained
   `trj::AbstractArray`, allowing a 4-D trajectory to bypass the 3-D reshape
   wrapper. It is now `AbstractArray{T,3}`, matching the complex-basis method.
-
-## [0.10.1] - unreleased
 
 ### Fixed
 
