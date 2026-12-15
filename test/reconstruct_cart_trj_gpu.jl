@@ -3,6 +3,7 @@ using ImagePhantoms
 using LinearAlgebra
 using IterativeSolvers
 using FFTW
+using OhMyThreads
 using Test
 using CUDA
 
@@ -44,7 +45,7 @@ U,_,_ = svd(U)
 ## simulate data
 data = Array{Complex{T}}(undef, Nx, Nx, Nt, Ncoil)
 for icoil = 1:Ncoil
-    Threads.@threads for i ∈ CartesianIndices(@view x[:,:,1])
+    @tasks for i ∈ CartesianIndices(@view x[:,:,1])
         data[i,:,icoil] .= U * x[i,:] .* cmaps[icoil][i]
     end
 end

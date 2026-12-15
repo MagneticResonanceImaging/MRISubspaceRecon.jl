@@ -20,7 +20,7 @@ function traj_cartesian(Nx, Ny, Nz, Nt; T=Int)
     k = Array{T}(undef, 3, Nx * Ny * Nz, Nt)
     for it ∈ axes(k, 3)
         ki = Array{T,4}(undef, 3, Nx, Ny, Nz)
-        Threads.@threads for z ∈ 1:Nz
+        @tasks for z ∈ 1:Nz
             for y ∈ 1:Ny, x ∈ 1:Nx
                 ki[1, x, y, z] = kx[x]
                 ki[2, x, y, z] = ky[y]
@@ -132,7 +132,7 @@ function traj_kooshball(Nr, theta, phi; theta_rot=0, phi_rot=0, delay=(0, 0, 0),
     if theta_rot == 0 && phi_rot == 0
         for it ∈ axes(k, 3)
             ki = Array{eltype(theta),3}(undef, 3, Nr, Ncyc)
-            Threads.@threads for ic ∈ 1:Ncyc
+            @tasks for ic ∈ 1:Ncyc
                 for ir ∈ 1:Nr
                     ki[1, ir, ic] = stheta[ic, it] * cphi[ic, it] * (kr[ir] + delay[1])
                     ki[2, ir, ic] = stheta[ic, it] * sphi[ic, it] * (kr[ir] + delay[2])
@@ -150,7 +150,7 @@ function traj_kooshball(Nr, theta, phi; theta_rot=0, phi_rot=0, delay=(0, 0, 0),
 
         for it ∈ axes(k, 3)
             ki = Array{eltype(theta),3}(undef, 3, Nr, Ncyc)
-            Threads.@threads for ic ∈ 1:Ncyc
+            @tasks for ic ∈ 1:Ncyc
                 for ir ∈ 1:Nr
                     ki[1, ir, ic] = (cphi_rot * cphi[ic, it] * ctheta_rot * stheta[ic, it] - sphi_rot *  sphi[ic, it] * stheta[ic, it] + cphi_rot * ctheta[ic, it] * stheta_rot)    * (kr[ir] + delay[1])
                     ki[2, ir, ic] = (cphi_rot * sphi[ic, it]             * stheta[ic, it] + sphi_rot * (cphi[ic, it] * ctheta_rot * stheta[ic, it] + ctheta[ic, it] * stheta_rot)) * (kr[ir] + delay[2])

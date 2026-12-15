@@ -32,22 +32,22 @@ function grog_calib(data, trj, Nr)
 
     # 1) Precompute n, m for the trajectory
     trj_rs = reshape(trj, Nd, Nr, :)
-    nm = transpose(dropdims(diff(trj_rs[:, 1:2, :], dims=2), dims=2)) .* Nr # units of sampling rate
-    nm = repeat(nm, outer=[Nrep]) # Stack trj in time if sampling repeats
+    nm_1rep = transpose(dropdims(diff(trj_rs[:, 1:2, :], dims=2), dims=2)) .* Nr # units of sampling rate
+    nm = repeat(nm_1rep, outer=[Nrep]) # Stack trj in time if sampling repeats
 
     # 2) For each spoke, solve Eq3 for Gθ and compute matrix log
-    Threads.@threads for ip ∈ axes(data_rs, 2)
+    @tasks for ip ∈ axes(data_rs, 2)
         @views Gθ = transpose(data_rs[1:end-1, ip, :] \ data_rs[2:end, ip, :])
         vθ[ip, :, :] = log(Gθ) # matrix log
     end
 
     # 3) Solve Eq8 Nc^2 times
-    Threads.@threads for i ∈ CartesianIndices(@view lnG[1, :, :])
+    @tasks for i ∈ CartesianIndices(@view lnG[1, :, :])
         @views lnG[:, i] .= nm \ vθ[:, i]
     end
 
-    lnG = [lnG[id, :, :] for id = 1:Nd]
-    return lnG
+    lnG_vec = [lnG[id, :, :] for id = 1:Nd]
+    return lnG_vec
 end
 
 """

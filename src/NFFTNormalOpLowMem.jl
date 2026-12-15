@@ -57,7 +57,7 @@ function _compute_lowmem_mask(img_shape, img_shape_os, trj; sample_mask)
     # Pre-allocate the output arrays
     map_1x = Vector{Int}(undef, length(kmask_indcs_os)) # position in kmask_indcs_1x for each oversampled mask index
     map_shift = Vector{Int}(undef, length(kmask_indcs_os)) # phase-ramp index for each oversampled mask index
-    
+
     # Build a helper lookup table from 1x mask index to its position in the 1x mask
     pos_lookup = Dict{Int,Int}()
     for (i, ki) in enumerate(kmask_indcs_1x)
@@ -124,7 +124,7 @@ function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::Abstract
             mul!(λ, fftplan, λ2)
 
             ind_packed = ic1 + ic2 * (ic2 - 1) ÷ 2
-            Threads.@threads for ios ∈ eachindex(kmask_indcs_os)
+            @tasks for ios ∈ eachindex(kmask_indcs_os)
                 @inbounds Λ_decomp[ind_packed, map_1x[ios], map_shift[ios]] = λ[kmask_indcs_os[ios]]
             end
         end
@@ -173,7 +173,7 @@ function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::Abstract
             mul!(λ, brfftplan, λ2)
 
             ind_packed = ic1 + ic2 * (ic2 - 1) ÷ 2
-            Threads.@threads for ios ∈ eachindex(kmask_indcs_os)
+            @tasks for ios ∈ eachindex(kmask_indcs_os)
                 @inbounds Λ_decomp[ind_packed, map_1x[ios], map_shift[ios]] = λ[kmask_indcs_os[ios]]
             end
         end
@@ -201,7 +201,7 @@ function _compute_linphases(img_shape, ::Type{T}) where {T}
     Ndims = length(img_shape)
     Nshifts = 2^Ndims
     real_type = real(T)
-    
+
     phases = Array{Complex{real_type}}(undef, img_shape..., Nshifts)
     scale = one(real_type) / sqrt(real_type(Nshifts))
     image_indices = CartesianIndices(img_shape)
@@ -248,7 +248,7 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
             for s in 1:Nshift
                 phase_s = @view S.phases[idx, s]
 
-                Threads.@threads for i in 1:S.Ncoeff
+                @tasks for i in 1:S.Ncoeff
                     @views S.kL1[idx, i] .= phase_s .* cmap .* b[idx, i] # 1) Multiply by phase and coil map
                     @views S.fftplan * S.kL1[idx, i] # 2) FFT on non-oversampled grid
                 end
@@ -256,7 +256,7 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
                 # 3) Apply packed kernel at masked positions
                 kL1_rs = reshape(S.kL1, :, S.Ncoeff)
                 kL2_rs = reshape(S.kL2, :, S.Ncoeff)
-                Threads.@threads for i in eachindex(kL2_rs)
+                @tasks for i in eachindex(kL2_rs)
                     kL2_rs[i] = 0
                 end
 
@@ -275,8 +275,8 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
                         kL2_rs[kind, ic1] = acc
                     end
                 end
-                
-                Threads.@threads for i in 1:S.Ncoeff
+
+                @tasks for i in 1:S.Ncoeff
                     @views S.ifftplan * S.kL2[idx, i] # 4) IFFT on non-oversampled grid
                     @views xr[idx, i] .+= α .* conj.(cmap) .* conj.(phase_s) .* S.kL2[idx, i] # 5) Accumulate with conjugate phase and coil map
                 end

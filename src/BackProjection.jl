@@ -112,7 +112,7 @@ function calculate_backprojection(data::AbstractArray{Tc}, trj::AbstractArray{<:
     dataU = similar(data, img_shape..., Ncoeff)
     xbp = zeros(eltype(data), img_shape..., Ncoeff)
 
-    Threads.@threads for icoef ∈ axes(U, 2)
+    @tasks for icoef ∈ axes(U, 2)
         for icoil ∈ axes(data, 3)
             dataU[img_idx, icoef] .= 0
             for it ∈ axes(data, 2), is ∈ axes(data, 1)
@@ -140,7 +140,7 @@ function calculate_backprojection(data::AbstractArray{Tc}, trj::AbstractArray{<:
     dataU = similar(data, img_shape..., Ncoeff)
     xbp = zeros(eltype(data), img_shape..., Ncoeff, Ncoil)
 
-    Threads.@threads for icoef ∈ axes(U, 2)
+    @tasks for icoef ∈ axes(U, 2)
         for icoil ∈ axes(data, 3)
             dataU[img_idx, icoef] .= 0
             for it ∈ axes(data, 2), is ∈ axes(data, 1)

@@ -67,7 +67,7 @@ function NFFTNormalOp(
     is_packed = Ncoeff_packed * (Ncoeff_packed + 1) ÷ 2 == Npacked
 
     # check entire shape, because unpacked kernel and packed low-mem kernel can have the same number of dims:
-    # (Ncoeff, Ncoeff, length(kmask_indcs)) and (Ncoeff_packed, length(kmask_indcs), Nshift), respectively. 
+    # (Ncoeff, Ncoeff, length(kmask_indcs)) and (Ncoeff_packed, length(kmask_indcs), Nshift), respectively.
     lowmem = is_packed &&
         size(Λ, 2) == length(kmask_indcs) &&
         size(Λ, 3) == Nshift
@@ -205,7 +205,7 @@ function calculate_kernel_noncartesian(img_shape_os, trj::AbstractArray{T,3}, U:
             NonuniformFFTs.exec_type1!(λ2, nfftplan, vec(S)) # type 1: non-uniform points to uniform grid
             mul!(λ, fftplan, λ2)
 
-            Threads.@threads for it ∈ eachindex(kmask_indcs)
+            @tasks for it ∈ eachindex(kmask_indcs)
                 @inbounds Λ[ic2,ic1,it] = conj.(λ[kmask_indcs[it]])
                 @inbounds Λ[ic1,ic2,it] =       λ[kmask_indcs[it]]
             end
@@ -235,7 +235,7 @@ function calculate_kernel_noncartesian(img_shape_os, trj::AbstractArray, U::Abst
 
     # Complex kernel because mul! is 2.5 faster as complex * complex than real * complex
     # Set Λ to type Array{T} for equivalent results with conserved memory, but at the cost of computation time
-    Λ = Array{Complex{T}}(undef, Ncoeff, Ncoeff, length(kmask_indcs)) 
+    Λ = Array{Complex{T}}(undef, Ncoeff, Ncoeff, length(kmask_indcs))
     S = Array{T}(undef, sum(nsamp_t))
 
     # Prep FFT and NUFFT plans specific to real non-uniform data
@@ -260,7 +260,7 @@ function calculate_kernel_noncartesian(img_shape_os, trj::AbstractArray, U::Abst
             λ2 .= conj.(λ2) # conjugate input to flip the sign of the exponential in brfft
             mul!(λ, brfftplan, λ2)
 
-            Threads.@threads for it ∈ eachindex(kmask_indcs)
+            @tasks for it ∈ eachindex(kmask_indcs)
                 @inbounds Λ[ic2,ic1,it] = λ[kmask_indcs[it]]
                 @inbounds Λ[ic1,ic2,it] = λ[kmask_indcs[it]]
             end
@@ -286,7 +286,7 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOp, b, α, β) w
     try
         BLAS.set_num_threads(1)
         for cmap ∈ S.cmaps
-            Threads.@threads for i ∈ 1:S.Ncoeff
+            @tasks for i ∈ 1:S.Ncoeff
                 S.kL1[idxos, i] .= zero(T)
                 @views S.kL1[idx, i] .= cmap .* b[idx, i]
                 @views S.fftplan * S.kL1[idxos, i]
@@ -294,14 +294,14 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOp, b, α, β) w
 
             kL1_rs = reshape(S.kL1, :, S.Ncoeff)
             kL2_rs = reshape(S.kL2, :, S.Ncoeff)
-            Threads.@threads for i in eachindex(kL2_rs)
+            @tasks for i in eachindex(kL2_rs)
                 kL2_rs[i] = 0
             end
             @tasks for i ∈ axes(S.Λ, 3) # @tasks is 2x faster, because @threads conflicts with multithreading scheduler in LinearOperatorCollection
                 @views @inbounds mul!(kL2_rs[S.kmask_indcs[i], :], S.Λ[:, :, i], kL1_rs[S.kmask_indcs[i], :])
             end
 
-            Threads.@threads for i ∈ 1:S.Ncoeff
+            @tasks for i ∈ 1:S.Ncoeff
                 @views S.ifftplan * S.kL2[idxos, i]
                 @views xr[idx,i] .+= α .* conj.(cmap) .* S.kL2[idx,i]
             end

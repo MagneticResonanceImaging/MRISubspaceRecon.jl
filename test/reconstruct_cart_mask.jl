@@ -3,6 +3,7 @@ using ImagePhantoms
 using LinearAlgebra
 using IterativeSolvers
 using FFTW
+using OhMyThreads
 using Test
 
 ## set parameters
@@ -43,7 +44,7 @@ D = rand(Nx, Nx, Nt) .< 0.1
 data = Array{Complex{T}}(undef, Nx, Nx, Nt)
 xbp = similar(x) .= 0
 for icoil = 1:Ncoil
-    Threads.@threads for i ∈ CartesianIndices(@view x[:,:,1])
+    @tasks for i ∈ CartesianIndices(@view x[:,:,1])
         data[i,:] .= U * x[i,:] .* cmaps[icoil][i]
     end
     data .= ifftshift(data, (1,2))
@@ -51,7 +52,7 @@ for icoil = 1:Ncoil
     data .*= ifftshift(D, (1,2))
     ifft!(data, (1,2))
     data .= fftshift(data, (1,2))
-    Threads.@threads for i ∈ CartesianIndices(@view x[:,:,1])
+    @tasks for i ∈ CartesianIndices(@view x[:,:,1])
         xbp[i,:] .+= U' * data[i,:] * conj(cmaps[icoil][i])
     end
 end

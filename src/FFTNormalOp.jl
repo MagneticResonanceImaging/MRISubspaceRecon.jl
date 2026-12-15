@@ -17,7 +17,7 @@ Differentiate between functions exploiting a pre-calculated kernel basis `Λ` an
 - `cmaps::Matrix=(1,)`: Coil sensitivities
 - `sample_mask::AbstractArray{Bool}`=`trues(size(trj)[2:end])`: Mask indicating which acquired k-space samples are included in the reconstruction
 - `M::Vector{Matrix}`: Mask specific to `FFTNormalOp(M, U; cmaps)` method. Here, `M` represents a Cartesian binary mask that indicates in every time frame which phase-encoding lines were acquired. This means, for example, `M` is sized `(Nx, Ny, Nt)` for a 2D image. Explicit use of a trajectory with `FFTNormalOp(img_shape, trj, U; cmaps)` is generally recommended.
-- `Λ::Array{Complex{T},3}`: Toeplitz kernel basis resulting from internal `calculate_kernel_cartesian` method. 
+- `Λ::Array{Complex{T},3}`: Toeplitz kernel basis resulting from internal `calculate_kernel_cartesian` method.
 - `num_fft_threads::Int`=`round(Int, Threads.nthreads()/size(U, 2))` or `round(Int, Threads.nthreads()/size(Λ, 1)): Number of Threads for FFT
 - `eltype_x`=`eltype(Λ)` define the type of `x` (in the product `FFTNormalOp(Λ) * x`). The default is the same eltype as `Λ`
 
@@ -93,7 +93,7 @@ function calculate_kernel_cartesian(img_shape, trj::AbstractArray{<:Integer,3}, 
     Λ = zeros(eltype(U), Ncoeff, Ncoeff, img_shape...)
 
     verbose && println("calculating Cartesian kernel...")
-    t = @elapsed Threads.@threads for ic ∈ CartesianIndices((Ncoeff, Ncoeff))
+    t = @elapsed @tasks for ic ∈ CartesianIndices((Ncoeff, Ncoeff))
         for it ∈ axes(U, 1), is ∈ axes(trj, 2)
             if sample_mask[is, it]
                 k_idx = ntuple(j -> mod1(Int(trj[j, is, it]) - img_shape[j] ÷ 2, img_shape[j]), length(img_shape)) # incorporates ifftshift
@@ -114,7 +114,7 @@ function calculate_kernel_cartesian(M, U)
     Λ = Array{eltype(U)}(undef, Ncoeff, Ncoeff, img_shape...)
 
     M .= ifftshift(M, 1:length(img_shape))
-    Threads.@threads for i ∈ CartesianIndices(img_shape)
+    @tasks for i ∈ CartesianIndices(img_shape)
         Λ[:, :, i] .= U' * (M[i, :] .* U) #U' * diagm(D) * U
     end
     return Λ
@@ -135,21 +135,21 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_FFTNormalOp, b, α, β) wh
     try
         BLAS.set_num_threads(1)
         for cmap ∈ S.cmaps
-            Threads.@threads for i ∈ 1:S.Ncoeff # multiply by C and F
+            @tasks for i ∈ 1:S.Ncoeff # multiply by C and F
                 @views S.kL1[idx, i] .= cmap .* b[idx, i]
                 @views S.fftplan * S.kL1[idx, i]
             end
 
             kL1_rs = reshape(S.kL1, :, S.Ncoeff)
             kL2_rs = reshape(S.kL2, :, S.Ncoeff)
-            Threads.@threads for i in eachindex(kL2_rs)
+            @tasks for i in eachindex(kL2_rs)
                 kL2_rs[i] = 0
             end
-            Threads.@threads for i ∈ axes(S.Λ, 3)
+            @tasks for i ∈ axes(S.Λ, 3)
                 @views @inbounds mul!(kL2_rs[S.kmask_indcs[i], :], S.Λ[:, :, i], kL1_rs[S.kmask_indcs[i], :])
             end
 
-            Threads.@threads for i ∈ 1:S.Ncoeff # multiply by C' and F'
+            @tasks for i ∈ 1:S.Ncoeff # multiply by C' and F'
                 @views S.ifftplan * S.kL2[idx, i]
                 @views xr[idx, i] .+= α .* conj.(cmap) .* S.kL2[idx, i]
             end
