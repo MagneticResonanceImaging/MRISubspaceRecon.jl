@@ -9,7 +9,7 @@ function MRISubspaceRecon.NFFTNormalOp(
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}
 
     if lowmem
-        Λ, kmask_indcs = MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj, U; sample_mask, verbose)
+        Λ, kmask_indcs = MRISubspaceRecon.calculate_kernel_noncartesian_lowmem(img_shape, trj, U; sample_mask, verbose)
     else
         Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
     end

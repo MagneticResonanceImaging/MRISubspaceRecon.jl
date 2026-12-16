@@ -62,7 +62,7 @@ end
 #############################################################################
 
 # Complex basis U → complex kernel
-function MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj::AnyCuArray{T,3}, U::AnyCuArray{Tc};
+function MRISubspaceRecon.calculate_kernel_noncartesian_lowmem(img_shape, trj::AnyCuArray{T,3}, U::AnyCuArray{Tc};
     sample_mask=CUDA.ones(Bool, size(trj)[2:end]), verbose=false) where {T <: Real, Tc <: Complex{T}}
 
     img_shape_os = 2 .* img_shape
@@ -121,7 +121,7 @@ function MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj::AnyCuArray{T,3
 end
 
 # Real basis U → real kernel (half memory)
-function MRISubspaceRecon.calculate_kernel_lowmem(img_shape, trj::AnyCuArray{T,3}, U::AnyCuArray{T};
+function MRISubspaceRecon.calculate_kernel_noncartesian_lowmem(img_shape, trj::AnyCuArray{T,3}, U::AnyCuArray{T};
     sample_mask=CUDA.ones(Bool, size(trj)[2:end]), verbose=false) where {T <: Real}
 
     img_shape_os = 2 .* img_shape
@@ -187,7 +187,7 @@ end
     _lowmem_mask_and_plan(Tplan, img_shape, img_shape_os, trj, sample_mask)
         -> (kmask_indcs_os, kmask_indcs_1x, map_1x, map_shift, nsamp_t, nfftplan)
 
-Derive everything that depends on `sample_mask` for `calculate_kernel_lowmem`:
+Derive everything that depends on `sample_mask` for `calculate_kernel_noncartesian_lowmem`:
 the oversampled/1× k-space masks, the scatter maps, the number of samples per
 time frame, and the NUFFT plan.
 

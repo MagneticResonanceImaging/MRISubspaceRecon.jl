@@ -86,7 +86,7 @@ function _compute_lowmem_mask(img_shape, img_shape_os, trj; sample_mask)
 end
 
 # Complex basis U → complex kernel (packed upper triangular)
-function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::AbstractArray{Tc}; sample_mask=trues(size(trj)[2:end]), verbose=false) where {T, Tc <: Complex{T}}
+function calculate_kernel_noncartesian_lowmem(img_shape, trj::AbstractArray{T,3}, U::AbstractArray{Tc}; sample_mask=trues(size(trj)[2:end]), verbose=false) where {T, Tc <: Complex{T}}
     img_shape_os = 2 .* img_shape
     D = length(img_shape)
     Nshift = 2^D # number of shifts for 2^D oversampling
@@ -134,7 +134,7 @@ function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::Abstract
 end
 
 # Real basis U → real kernel (packed upper triangular, half memory)
-function calculate_kernel_lowmem(img_shape, trj::AbstractArray{T,3}, U::AbstractArray{T}; sample_mask=trues(size(trj)[2:end]), verbose=false) where {T <: Real}
+function calculate_kernel_noncartesian_lowmem(img_shape, trj::AbstractArray{T,3}, U::AbstractArray{T}; sample_mask=trues(size(trj)[2:end]), verbose=false) where {T <: Real}
     img_shape_os = 2 .* img_shape
     Ndims = length(img_shape)
     Nshift = 2^Ndims
