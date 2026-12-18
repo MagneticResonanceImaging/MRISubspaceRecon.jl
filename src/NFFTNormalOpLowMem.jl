@@ -7,6 +7,10 @@
 #   - Third axis: shift index (even/odd frequency sub-grids)
 #
 # The kernel is real when U is real, complex when U is complex.
+# The compressed kernel for CPU follows the same design as the GPU extension:
+# We store only the upper triangle per k-space sample within the kmask, and,
+# to reduce size of buffers kL1 and kL2, we apply linear phase shifts to 
+# iteratively reconstruct the oversampled grid.
 #############################################################################
 
 #############################################################################
@@ -260,8 +264,7 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
                     kL2_rs[i] = 0
                 end
 
-                @tasks for ik in axes(S.Λ_decomp, 2)
-                    kind = S.kmask_indcs[ik]
+                @tasks for ik in axes(S.Λ_decomp, 2) # Keep ik as the outer loop; swapping with ic1 reduces performance by roughly 2×
                     @inbounds for ic1 in 1:S.Ncoeff
                         acc = zero(Complex{real(T)})
                         for ic2 in 1:S.Ncoeff
