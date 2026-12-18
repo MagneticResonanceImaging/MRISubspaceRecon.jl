@@ -264,20 +264,21 @@ function LinearAlgebra.mul!(x::AbstractVector{T}, S::_NFFTNormalOpLowMem, b, α,
                     kL2_rs[i] = 0
                 end
 
-                @tasks for ik in axes(S.Λ_decomp, 2) # Keep ik as the outer loop; swapping with ic1 reduces performance by roughly 2×
-                    @inbounds for ic1 in 1:S.Ncoeff
-                        acc = zero(Complex{real(T)})
-                        for ic2 in 1:S.Ncoeff
-                            ip = S.ind_lookup[ic1, ic2]
-                            if ic1 <= ic2
-                                acc += S.Λ_decomp[ip, ik, s] * kL1_rs[kind, ic2]
-                            else
-                                acc += conj(S.Λ_decomp[ip, ik, s]) * kL1_rs[kind, ic2]
-                            end
-                        end
-                        kL2_rs[kind, ic1] = acc
+         @tasks for ik in axes(S.Λ_decomp, 2)
+            kind = S.kmask_indcs[ik]
+            @inbounds for ic1 in 1:S.Ncoeff
+                acc = zero(Complex{real(T)})
+                for ic2 in 1:S.Ncoeff
+                    ip = S.ind_lookup[ic1, ic2]
+                    if ic1 <= ic2
+                        acc += S.Λ_decomp[ip, ik, s] * kL1_rs[kind, ic2]
+                    else
+                        acc += conj(S.Λ_decomp[ip, ik, s]) * kL1_rs[kind, ic2]
                     end
                 end
+                kL2_rs[kind, ic1] = acc
+            end
+        end
                 
                 Threads.@threads for i in 1:S.Ncoeff
                     @views S.ifftplan * S.kL2[idx, i] # 4) IFFT on non-oversampled grid
