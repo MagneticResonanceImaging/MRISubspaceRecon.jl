@@ -18,6 +18,7 @@ When the basis functions `U` are real-valued, a real-only NUFFT is used to compu
 - `sample_mask::AbstractArray{Bool} = trues(size(trj)[2:end])`: Mask indicating which acquired k-space samples are included in the reconstruction
 - `verbose::Boolean`=`false`: Verbose level
 - `num_fft_threads::Int`=`round(Int, Threads.nthreads()/size(U, 2))` or `round(Int, Threads.nthreads()/size(Λ, 1))`: Number of threads for FFT
+- `lowmem::Bool`=`false`: Reduce `kL1` and `kL2` buffers by a factor of `2^Ndim` (saving about 1.3 GiB per coefficient for a 256×256×192 `ComplexF32` image); `mul!` is 11% slower on CPU and 44% slower on GPU in benchmarks.
 - `Λ`: Toeplitz kernel basis resulting from internal `calculate_kernel_noncartesian` method. Using a real basis `U` reduces its size by a factor of 2.
 
 # References
@@ -34,10 +35,14 @@ function NFFTNormalOp(
     sample_mask=trues(size(trj)[2:end]),
     verbose=false,
     num_fft_threads=round(Int, Threads.nthreads()/size(U, 2)),
+    lowmem=false,
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}
 
-    Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
-
+    if lowmem
+        Λ, kmask_indcs = calculate_kernel_noncartesian_lowmem(img_shape, trj, U; sample_mask, verbose)
+    else
+        Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
+    end
     return NFFTNormalOp(img_shape, Λ, kmask_indcs; cmaps=cmaps, num_fft_threads=num_fft_threads)
 end
 
@@ -53,27 +58,59 @@ function NFFTNormalOp(
     Λ::AbstractArray{Tc,3},
     kmask_indcs::Vector{<:Integer};
     cmaps=(1,),
-    num_fft_threads=round(Int, Threads.nthreads()/size(Λ, 1))
+    num_fft_threads=nothing
     ) where {T, Tc <:Union{T, Complex{T}}}
 
-    @assert length(kmask_indcs) == size(Λ,3) # ensure that kmask is not out of bound as we use `@inbounds` in `mul!`
     @assert all(kmask_indcs .> 0)
-    @assert all(kmask_indcs .<= prod(2 .* img_shape))
     eltype(Λ) <: Real && @warn "The Toeplitz kernel is real-valued; using a complex kernel greatly improves performance when applying the normal operator on CPUs." maxlog=1
 
-    Ncoeff = size(Λ, 1)
-    img_shape_os = 2 .* img_shape
-    kL1 = Array{Complex{T}}(undef, img_shape_os..., Ncoeff)
-    kL2 = similar(kL1)
+    # Helper variables to determine if the input Λ is the low-memory version of the kernel, which has a different shape than the full kernel
+    Nshift = 2^length(img_shape)
+    Npacked = size(Λ, 1)
+    Ncoeff_packed = (isqrt(8 * Npacked + 1) - 1) ÷ 2
+    is_packed = Ncoeff_packed * (Ncoeff_packed + 1) ÷ 2 == Npacked
 
-    ktmp = @view kL1[CartesianIndices(img_shape_os),1]
+    # Determine if the kernel is packed and low-memory, which is true if the kernel is packed and has the shape (Ncoeff_packed, length(kmask_indcs), Nshift)
+    # Check entire shape, because unpacked kernel and packed low-mem kernel can have the same number of dims: (Ncoeff, Ncoeff, length(kmask_indcs)) and (Ncoeff_packed, length(kmask_indcs), Nshift), respectively. 
+    lowmem = is_packed &&
+        size(Λ, 2) == length(kmask_indcs) &&
+        size(Λ, 3) == Nshift
 
-    fftplan  = plan_fft!(ktmp; flags = FFTW.MEASURE, num_threads=num_fft_threads)
-    ifftplan = plan_ifft!(ktmp; flags = FFTW.MEASURE, num_threads=num_fft_threads)
+    Ncoeff = lowmem ? Ncoeff_packed : size(Λ, 1)
+    if isnothing(num_fft_threads)
+        num_fft_threads = round(Int, Threads.nthreads() / Ncoeff)
+    end
 
-    A = _NFFTNormalOp(img_shape, Ncoeff, fftplan, ifftplan, Λ, kmask_indcs, kL1, kL2, cmaps, nothing, nothing, nothing)
+    if lowmem
+        @assert all(kmask_indcs .<= prod(img_shape))
 
-	return LinearOperator(
+        kL1 = Array{Complex{T}}(undef, img_shape..., Ncoeff)
+        kL2 = similar(kL1)
+        ktmp = @view kL1[CartesianIndices(img_shape), 1]
+
+        fftplan  = plan_fft!(ktmp; flags=FFTW.MEASURE, num_threads=num_fft_threads)
+        ifftplan = plan_ifft!(ktmp; flags=FFTW.MEASURE, num_threads=num_fft_threads)
+        phases = _compute_linphases(img_shape, T)
+        ind_lookup = [j <= k ? j + k * (k - 1) ÷ 2 : k + j * (j - 1) ÷ 2 for j ∈ 1:Ncoeff, k ∈ 1:Ncoeff]
+
+        A = _NFFTNormalOpLowMem(img_shape, Ncoeff, fftplan, ifftplan, Λ, kmask_indcs, kL1, kL2, cmaps, phases, ind_lookup, nothing, nothing)
+    else
+        @assert length(kmask_indcs) == size(Λ,3) # ensure that kmask is not out of bound as we use `@inbounds` in `mul!`
+        @assert all(kmask_indcs .<= prod(2 .* img_shape))
+
+        Ncoeff = size(Λ, 1)
+        img_shape_os = 2 .* img_shape
+        kL1 = Array{Complex{T}}(undef, img_shape_os..., Ncoeff)
+        kL2 = similar(kL1)
+        ktmp = @view kL1[CartesianIndices(img_shape_os),1]
+
+        fftplan  = plan_fft!(ktmp; flags = FFTW.MEASURE, num_threads=num_fft_threads)
+        ifftplan = plan_ifft!(ktmp; flags = FFTW.MEASURE, num_threads=num_fft_threads)
+
+        A = _NFFTNormalOp(img_shape, Ncoeff, fftplan, ifftplan, Λ, kmask_indcs, kL1, kL2, cmaps, nothing, nothing, nothing)
+    end
+
+    return LinearOperator(
         Complex{T},
         prod(A.shape) * A.Ncoeff,
         prod(A.shape) * A.Ncoeff,

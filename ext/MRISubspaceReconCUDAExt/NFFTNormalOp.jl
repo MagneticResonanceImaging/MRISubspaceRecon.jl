@@ -4,12 +4,16 @@ function MRISubspaceRecon.NFFTNormalOp(
     U::AnyCuArray{Tc};
     cmaps=(1,),
     sample_mask=CUDA.ones(Bool, size(trj)[2:end]),
-    verbose=false
+    verbose=false,
+    lowmem=false,
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}
 
-    Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
-
-    return MRISubspaceRecon.NFFTNormalOp(img_shape, Λ, kmask_indcs; cmaps=cmaps)
+    if lowmem
+        Λ, kmask_indcs = MRISubspaceRecon.calculate_kernel_noncartesian_lowmem(img_shape, trj, U; sample_mask, verbose)
+    else
+        Λ, kmask_indcs = calculate_kernel_noncartesian(2 .* img_shape, trj, U; sample_mask, verbose)
+    end
+    return MRISubspaceRecon.NFFTNormalOp(img_shape, Λ, kmask_indcs; cmaps)
 end
 
 # Wrapper for 4D data arrays
@@ -21,7 +25,7 @@ end
 
 function MRISubspaceRecon.NFFTNormalOp(
     img_shape,
-    Λ::CuArray{Tc},
+    Λ::CuArray{Tc,2},
     kmask_indcs;
     cmaps=(1,)
     ) where {T <: Real, Tc <: Union{T, Complex{T}}}

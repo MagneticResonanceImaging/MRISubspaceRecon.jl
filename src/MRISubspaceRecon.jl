@@ -15,6 +15,7 @@ export FFTNormalOp, radial_grog!
 include("GROG.jl")
 include("FFTNormalOp.jl")
 include("NFFTNormalOp.jl")
+include("NFFTNormalOpLowMem.jl")
 include("CoilMaps.jl")
 include("BackProjection.jl")
 include("Trajectories.jl")
